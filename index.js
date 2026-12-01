@@ -6,7 +6,6 @@ const morgan = require("morgan");
 const cookieParser = require("cookie-parser");
 const MongoDB = require('./database');
 const Helmet = require('helmet');
-const path = require("path");
 const bcrypt = require('bcrypt');
 
 dotenv.config();
@@ -51,7 +50,6 @@ app.use('/api/dashboard',dashboardRoute);
 
 
 
-app.use("/api/uploads", express.static(path.join(__dirname, "uploads")));
 MongoDB().then(() => { 
     app.listen(PORT, () => {
         console.log(`Server running on port ${PORT}`);

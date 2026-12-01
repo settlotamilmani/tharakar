@@ -3,6 +3,7 @@ const propertyModel = require('../models/property.model');
 const counterModel = require('../models/counter.model');
 const userModel = require('../models/user.model');
 const notificationController = require('../controllers/notification.controller');
+const { uploadPropertyImage, uploadPropertyDocument } = require('../services/cloudinary.service');
 
 
 const errorResponse = (err, res) => {
@@ -129,8 +130,13 @@ const saveStepThree = async (req, res) => {
             return res.status(400).json({ message: "No images were uploaded." });
         }
 
-        const imageBaseurl = `${process.env.BASEURL}/properties/${id}`;
-        const fileUrls = req.files.map(file => `${imageBaseurl}/${file.filename}`);
+        const property = await propertyModel.findById(id);
+        if (!property) {
+            return res.status(404).json({ message: "Property not found." });
+        }
+
+        const uploads = await Promise.all(req.files.map(file => uploadPropertyImage(file, id)));
+        const fileUrls = uploads.map(result => result.secure_url);
         const updatedProperty = await propertyModel.findByIdAndUpdate(
             id,
             { $set: { propertyImages: fileUrls, currentStep: 3 } },
@@ -179,12 +185,19 @@ const saveStepFive = async (req, res) => {
             return res.status(400).json({ message: "No documents were uploaded." });
         }
 
-        const imageBaseurl = `${process.env.BASEURL}/properties/${id}`;
+        const property = await propertyModel.findById(id);
+        if (!property) {
+            return res.status(404).json({ message: "Property profile not found." });
+        }
+
         const documentsDetails = {};
-        for (const [fieldname, files] of Object.entries(req.files)) {
-            if (files && files.length > 0) {
-                documentsDetails[fieldname] = `${imageBaseurl}/${files[0].filename}`;
-            }
+        const uploads = Object.entries(req.files).flatMap(([fieldname, files]) =>
+            files && files.length > 0
+                ? [uploadPropertyDocument(files[0], id, fieldname).then(result => [fieldname, result.secure_url])]
+                : []
+        );
+        for (const [fieldname, secureUrl] of await Promise.all(uploads)) {
+            documentsDetails[fieldname] = secureUrl;
         }
 
         const updatedData = await propertyModel.findByIdAndUpdate(
